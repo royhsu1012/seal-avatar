@@ -320,9 +320,11 @@ desktop/assets/             icon.png、tray.png
 `js/app.js` 最上面的 `TUNING` 物件集中了所有可調參數：
 
 - `blink` / `jaw` / `smile`：blendshape 分數對應到 0～1 的區間，覺得太敏感就把 `lo` 調高。`blink` 是相對於校正時量到的睜眼基準值
-- `frown`：難過的判斷，跟微笑相反：兩邊嘴角比嘴巴中心低多少（以嘴寬為單位，扣掉校正時量到的自然嘴型）。
-  MediaPipe 的 `mouthFrown` 分數實測幾乎都是 0，所以改用特徵點幾何。超過 0.5 且沒在笑就進入難過
-- `autoCalibrate` / `calibrationMs`：是否在啟動後自動校正、校正取樣多久
+- `frown`：難過的判斷，跟微笑相反：兩邊嘴角比嘴巴中心低多少（以嘴寬為單位，扣掉自然嘴型的基準）。
+  MediaPipe 的 `mouthFrown` 分數實測幾乎都是 0，所以改用特徵點幾何。基準先由校正量，之後在自然表情時
+  以 `frownBaseRate` 的速度持續修正（校正那一刻若剛好在做表情也會自己修回來）。`shrug` 是下唇上推的
+  blendshape，當第二個來源。難過值超過 0.45、沒在笑、也沒張大嘴就進入難過
+- `autoCalibrate` / `calibrationMs`：是否在啟動後自動校正、校正取樣多久。自動校正會等到臉大致正面（yaw、roll 都小）才開始，剛入鏡側著臉不會被當成正面
 - `yawGain` / `pitchGain`：轉頭幅度
 - `follow`：平滑速度，數字越大越跟手、越小越柔
 - `sleepAfterMs`：多久沒看到臉進入睡覺

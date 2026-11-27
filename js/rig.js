@@ -86,7 +86,8 @@
       if (!p.present && absentMs >= sleepAfterMs) return 'sleep';
       if (p.smile > 0.5) return 'happy';
       if (p.jaw > 0.7 && p.smile < 0.3) return 'surprised';
-      if ((p.sad || 0) > 0.5 && p.smile < 0.3) return 'sad';
+      // 推下唇時下巴常會跟著開一點（張嘴量到 0.3～0.4），所以只擋真的張大嘴
+      if ((p.sad || 0) > 0.45 && p.smile < 0.3 && p.jaw < 0.5) return 'sad';
       if (p.jaw > 0.15) return 'talking';
       return 'idle';
     }

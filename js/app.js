@@ -28,7 +28,9 @@
     jaw: { lo: 0.08, hi: 0.5 },
     smile: { lo: 0.12, hi: 0.65 },
     // 難過：嘴角比嘴巴中心低多少（以嘴寬為單位，扣掉校正時的自然嘴型）。跟微笑相反：嘴角越往下越難過
-    frown: { lo: 0.04, hi: 0.11 }, // 實測：自然表情在基準 ±0.035 內，刻意嘴角下垂約 +0.14～0.17
+    frown: { lo: 0.04, hi: 0.1 }, // 相對基準的量；實測自然表情在基準 ±0.03 內，輕微抿嘴 +0.08～0.11，用力下垂 +0.15 以上
+    shrug: { lo: 0.06, hi: 0.2 }, // 下唇往上推的 blendshape（mouthShrugLower）：平常 0～0.04，抿嘴 0.11～0.16；微笑也會高，所以乘上 (1 − 笑容)
+    frownBaseRate: 0.2, // 自然表情時基準每秒修正的比例；校正那一刻若剛好在做表情，幾秒內會自己修回來
 
     // 頭部姿勢增益；pitchNeutral 是鼻尖在「額頭～上唇」區間裡的自然位置，校正後會再修正
     yawGain: 1.8,
@@ -240,6 +242,8 @@
       smile: Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0),
       frownGeom,
       frown: Math.max(bs.mouthFrownLeft || 0, bs.mouthFrownRight || 0), // 只拿來診斷，blendshape 的皺眉分數太弱
+      shrugLower: bs.mouthShrugLower || 0, // 下唇往上推（抿嘴），診斷用
+      press: Math.max(bs.mouthPressLeft || 0, bs.mouthPressRight || 0), // 雙唇緊閉，診斷用
       browInner: bs.browInnerUp || 0,
     };
   }
@@ -297,7 +301,10 @@
       blinkR: remap(blinkScreenR, TUNING.blink),
       jaw: remap(raw.jaw, TUNING.jaw),
       smile: remap(raw.smile, TUNING.smile),
-      sad: remap((raw.frownGeom || 0) - frownBase, TUNING.frown),
+      sad: Math.max(
+        remap((raw.frownGeom || 0) - frownBase, TUNING.frown),
+        remap(raw.shrugLower || 0, TUNING.shrug) * (1 - remap(raw.smile, TUNING.smile))
+      ),
       // 畫面左側的動作是本人的右手；鏡像時對應到海豹畫面右邊的鰭
       handL: remap((mirror ? raw.motionRight : raw.motionLeft) || 0, TUNING.hand),
       handR: remap((mirror ? raw.motionLeft : raw.motionRight) || 0, TUNING.hand),
@@ -498,13 +505,17 @@
         raw.motionLeft = motion.left;
         raw.motionRight = motion.right;
         lastRaw = raw;
-        if (autoCalibratePending) {
-          // 第一次看到臉就自動校正一次（使用者剛按下按鈕，通常正看著鏡頭）
+        if (autoCalibratePending && Math.abs(raw.yaw) < 0.35 && Math.abs(raw.roll) < 12) {
+          // 第一次看到「大致正面」的臉就自動校正一次；剛入鏡常是側著臉或低著頭，那時量的基準會歪
           autoCalibratePending = false;
           beginCalibration();
         }
         target = toTarget(raw, now);
         lastSeenAt = now;
+        // 自然表情（沒笑、沒張嘴、也不在難過）時慢慢把嘴角基準往目前值修正，校正時若剛好在做表情也會自己修回來
+        if (!calibSamples && target.smile < 0.2 && target.jaw < 0.15 && current.sad < 0.3) {
+          frownBase = follow(frownBase, raw.frownGeom, TUNING.frownBaseRate, dt);
+        }
         if (statusKey !== 'tracking' && statusKey !== 'calibrated' && statusKey !== 'calibrating') {
           setStatus('追蹤中', 'live', 'tracking');
         }
@@ -596,6 +607,8 @@
       q.set('rFrownG', (lastRaw.frownGeom || 0).toFixed(3));
       q.set('baseF', frownBase.toFixed(3));
       q.set('rFrown', n(lastRaw.frown));
+      q.set('rShrug', n(lastRaw.shrugLower));
+      q.set('rPress', n(lastRaw.press));
       q.set('rBrow', n(lastRaw.browInner));
       q.set('rMotL', (lastRaw.motionLeft || 0).toFixed(3));
       q.set('rMotR', (lastRaw.motionRight || 0).toFixed(3));
