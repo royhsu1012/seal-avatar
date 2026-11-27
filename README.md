@@ -24,7 +24,7 @@
 - 表情自動反應，不用按任何鍵：
   - 微笑 → 笑眼、腮紅加深、輕輕彈跳、前鰭拍動
   - 張大嘴 → 眼睛放大、圓嘴、頭往上彈、前鰭抬起、冒出驚嘆號
-  - 嘴角下垂或眉心上揚 → 難過：眼皮垂下、眉毛內側上揚、嘴角下彎、掉眼淚、頭微低、前鰭放下
+  - 嘴角下垂（跟微笑相反）→ 難過：眼皮垂下、眉毛內側上揚、嘴角下彎、掉眼淚、頭微低、前鰭放下
   - 3 秒沒看到臉 → 閉眼、頭微微低下、zzz
   - 待機時會呼吸起伏、前鰭輕輕起伏
 - 背景一鍵切換：柔和 / 綠幕 / 藍幕 / 透明，給 OBS 用
@@ -320,7 +320,8 @@ desktop/assets/             icon.png、tray.png
 `js/app.js` 最上面的 `TUNING` 物件集中了所有可調參數：
 
 - `blink` / `jaw` / `smile`：blendshape 分數對應到 0～1 的區間，覺得太敏感就把 `lo` 調高。`blink` 是相對於校正時量到的睜眼基準值
-- `frown` / `browInner`：難過的兩個來源（嘴角下垂 `mouthFrown`、眉心上揚 `browInnerUp`），取較大的那個；超過 0.5 且沒在笑就進入難過
+- `frown`：難過的判斷，跟微笑相反：兩邊嘴角比嘴巴中心低多少（以嘴寬為單位，扣掉校正時量到的自然嘴型）。
+  MediaPipe 的 `mouthFrown` 分數實測幾乎都是 0，所以改用特徵點幾何。超過 0.5 且沒在笑就進入難過
 - `autoCalibrate` / `calibrationMs`：是否在啟動後自動校正、校正取樣多久
 - `yawGain` / `pitchGain`：轉頭幅度
 - `follow`：平滑速度，數字越大越跟手、越小越柔
@@ -356,7 +357,7 @@ desktop/            桌面浮動視窗（Electron），見上面「桌面浮動�
 1. `getUserMedia` 取得攝影機畫面
 2. MediaPipe Face Landmarker 在瀏覽器內（GPU 或 WASM）算出臉部特徵點與 blendshape
 3. 由鼻尖相對臉頰中點算 yaw、相對額頭到上唇區間算 pitch（不用下巴，張嘴才不會誤判成抬頭），由兩眼連線角度算 roll
-4. 從 blendshape 取 `eyeBlinkLeft/Right`、`jawOpen`、`mouthSmileLeft/Right`、`mouthFrownLeft/Right`、`browInnerUp`；
+4. 從 blendshape 取 `eyeBlinkLeft/Right`、`jawOpen`、`mouthSmileLeft/Right`；難過用嘴角特徵點（61 / 291）相對上下唇中點（13 / 14）的高度；
    另外把畫面縮成 64 × 48，比較前後兩幀在臉左右兩側的平均亮度變化，當成左右手的動作量
 5. 指數平滑後交給 `SealRig`，用 SVG `transform` 與 `opacity` 畫出來
 6. 依 smile / jaw / 多久沒看到臉判斷狀態，驅動對應反應

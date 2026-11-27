@@ -27,9 +27,8 @@
     blinkBaseDefault: 0.15, // 尚未校正前假設的睜眼基準值
     jaw: { lo: 0.08, hi: 0.5 },
     smile: { lo: 0.12, hi: 0.65 },
-    // 難過：嘴角下垂（mouthFrown）或眉心上揚（browInnerUp）其中一個夠明顯就算；兩者的分數平常都很低
-    frown: { lo: 0.06, hi: 0.3 },
-    browInner: { lo: 0.35, hi: 0.7 },
+    // 難過：嘴角比嘴巴中心低多少（以嘴寬為單位，扣掉校正時的自然嘴型）。跟微笑相反：嘴角越往下越難過
+    frown: { lo: 0.04, hi: 0.11 }, // 實測：自然表情在基準 ±0.035 內，刻意嘴角下垂約 +0.14～0.17
 
     // 頭部姿勢增益；pitchNeutral 是鼻尖在「額頭～上唇」區間裡的自然位置，校正後會再修正
     yawGain: 1.8,
@@ -96,6 +95,7 @@
   // 校正：calib 是正面時的原始姿勢，blinkBase 是睜眼時的 blendshape 基準值
   const calib = { yaw: 0, pitch: 0, roll: 0 };
   const blinkBase = { left: TUNING.blinkBaseDefault, right: TUNING.blinkBaseDefault };
+  let frownBase = 0; // 自然表情時嘴角相對嘴巴中心的高度（校正時量）
   let calibSamples = null; // 校正進行中時累積樣本
   let autoCalibratePending = false;
   let statusKey = '';
@@ -209,6 +209,13 @@
     }
     const roll = (Math.atan2(dy, dx) * 180) / Math.PI;
 
+    // 嘴角相對嘴巴中心的高度（以嘴寬為單位）：正值 = 嘴角低於中心（下垂、難過），負值 = 上揚（微笑）。
+    // 特徵點：61 / 291 兩邊嘴角，13 / 14 上下唇內緣中點。校正時會量自然嘴型當基準
+    const cornerA = lm[61];
+    const cornerB = lm[291];
+    const mouthW = Math.abs(cornerB.x - cornerA.x) || 1e-6;
+    const frownGeom = ((cornerA.y + cornerB.y) / 2 - (lm[13].y + lm[14].y) / 2) / mouthW;
+
     const bs = {};
     const cats = (result.faceBlendshapes && result.faceBlendshapes[0] && result.faceBlendshapes[0].categories) || [];
     for (const c of cats) bs[c.categoryName] = c.score;
@@ -231,7 +238,8 @@
       blinkRight: bs.eyeBlinkRight || 0, // 本人的右眼
       jaw: bs.jawOpen || 0,
       smile: Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0),
-      frown: Math.max(bs.mouthFrownLeft || 0, bs.mouthFrownRight || 0),
+      frownGeom,
+      frown: Math.max(bs.mouthFrownLeft || 0, bs.mouthFrownRight || 0), // 只拿來診斷，blendshape 的皺眉分數太弱
       browInner: bs.browInnerUp || 0,
     };
   }
@@ -246,6 +254,7 @@
       roll: 0,
       blinkLeft: 0,
       blinkRight: 0,
+      frownGeom: 0,
     };
     setStatus('校正中，請看著鏡頭…', null, 'calibrating');
   }
@@ -258,12 +267,14 @@
     c.roll += raw.roll;
     c.blinkLeft += raw.blinkLeft;
     c.blinkRight += raw.blinkRight;
+    c.frownGeom += raw.frownGeom;
     if (now < c.until) return;
     calib.yaw = c.yaw / c.n;
     calib.pitch = c.pitch / c.n;
     calib.roll = c.roll / c.n;
     blinkBase.left = c.blinkLeft / c.n;
     blinkBase.right = c.blinkRight / c.n;
+    frownBase = c.frownGeom / c.n;
     calibSamples = null;
     setStatus('已校正正面', 'live', 'calibrated');
   }
@@ -286,7 +297,7 @@
       blinkR: remap(blinkScreenR, TUNING.blink),
       jaw: remap(raw.jaw, TUNING.jaw),
       smile: remap(raw.smile, TUNING.smile),
-      sad: Math.max(remap(raw.frown || 0, TUNING.frown), remap(raw.browInner || 0, TUNING.browInner)),
+      sad: remap((raw.frownGeom || 0) - frownBase, TUNING.frown),
       // 畫面左側的動作是本人的右手；鏡像時對應到海豹畫面右邊的鰭
       handL: remap((mirror ? raw.motionRight : raw.motionLeft) || 0, TUNING.hand),
       handR: remap((mirror ? raw.motionLeft : raw.motionRight) || 0, TUNING.hand),
@@ -582,6 +593,8 @@
       q.set('rBlinkR', n(lastRaw.blinkRight));
       q.set('rJaw', n(lastRaw.jaw));
       q.set('rSmile', n(lastRaw.smile));
+      q.set('rFrownG', (lastRaw.frownGeom || 0).toFixed(3));
+      q.set('baseF', frownBase.toFixed(3));
       q.set('rFrown', n(lastRaw.frown));
       q.set('rBrow', n(lastRaw.browInner));
       q.set('rMotL', (lastRaw.motionLeft || 0).toFixed(3));

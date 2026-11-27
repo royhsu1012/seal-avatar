@@ -156,7 +156,8 @@ async function ensureServer() {
 
 // ---------- 視窗 ----------
 function pageUrl() {
-  return `${baseUrl}/index.html?mode=tracker&bg=transparent&ui=0`;
+  // diag=1：每秒把追蹤數值送到伺服器印在終端機，方便調靈敏度；只走本機，沒開 serve.ps1 時由內建伺服器收下
+  return `${baseUrl}/index.html?mode=tracker&bg=transparent&ui=0&diag=1`;
 }
 
 function createWindow() {
