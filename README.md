@@ -298,7 +298,7 @@ desktop/assets/             icon.png、tray.png
 | `brows-sad` `mouth-sad` `tear` | 內側上揚的眉毛、蓋住微笑線的下彎嘴、眼淚 | 難過時淡入，眼淚會滑下來 |
 | `mouth-open` | 張開的嘴（含舌頭） | 依張嘴量從上緣往下拉開 |
 | `blush` | 加深用的腮紅 | 笑的時候淡入 |
-| `zzz` `exclaim` | 反應符號 | 睡覺 / 驚訝時出現 |
+| `zzz`（內含 `zzz-1`～`zzz-3`）`exclaim` | 反應符號 | 睡覺時三顆 z 從頭旁一顆顆冒出、往右上飄、放大淡出（起點與終點在 `js/rig.js` 的 `ZZZ`）/ 驚訝時出現 |
 
 「左 / 右」一律指 **畫面上** 的左右。
 

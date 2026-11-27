@@ -35,7 +35,8 @@
   const HEAD_MOVE = { x: 28, y: 16, roll: 9 }; // 頭最多平移幾像素、側傾幾度；再大會在肩膀處露出身體圓頂的遮罩邊
   const EYE_L = { x: 401, y: 350 };
   const EYE_R = { x: 636, y: 350 };
-  const MOUTH_TOP = { x: 515, y: 456 }; // 張嘴嘴型的上緣（吻部微笑線），張嘴時以這點為支點往下拉
+  const MOUTH_TOP = { x: 515, y: 456 };
+  const ZZZ = { from: { x: 740, y: 300 }, to: { x: 900, y: 110 }, period: 2.8 }; // zzz 冒出點（頭的右側）、飄到哪裡、一顆飄完幾秒 // 張嘴嘴型的上緣（吻部微笑線），張嘴時以這點為支點往下拉
   const EXCLAIM = { x: 800, y: 250 };
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -74,6 +75,7 @@
         tear: $('tear'),
         blush: $('blush'),
         zzz: $('zzz'),
+        zzzs: [$('zzz-1'), $('zzz-2'), $('zzz-3')],
         exclaim: $('exclaim'),
       };
       this.t = 0;
@@ -171,10 +173,18 @@
       // 腮紅：底圖已有淡淡的，笑的時候再疊一層
       this.el.blush.setAttribute('opacity', fmt(0.7 * Math.max(p.smile, happy) * (1 - sad)));
 
-      // 反應符號：睡著的 zzz 會漂浮，驚訝的 ! 會跳動
-      const zzzFloat = Math.sin((t * Math.PI * 2) / 2.2) * 8;
+      // 反應符號：睡著的 zzz 從頭旁邊一顆顆冒出、往右上飄、邊放大邊淡出（三顆相位錯開 1/3 週期）；驚訝的 ! 會跳動
       this.el.zzz.setAttribute('opacity', fmt(sleep));
-      this.el.zzz.setAttribute('transform', `translate(0 ${fmt(-zzzFloat)})`);
+      this.el.zzzs.forEach((z, i) => {
+        const u = ((t / ZZZ.period) + i / 3) % 1; // 這顆目前走到週期的哪裡（0 = 剛冒出）
+        // 等速往右上飄（用緩動的話後段會擠在一起），左右微微搖
+        const x = ZZZ.from.x + (ZZZ.to.x - ZZZ.from.x) * u + Math.sin(u * Math.PI * 2) * 10;
+        const y = ZZZ.from.y + (ZZZ.to.y - ZZZ.from.y) * u;
+        const s = 0.5 + 0.7 * u;
+        const a = Math.min(1, u / 0.1) * clamp((0.88 - u) / 0.25, 0, 1); // 快速浮現，飄到 88% 前完全淡出
+        z.setAttribute('transform', `translate(${fmt(x)} ${fmt(y)}) rotate(${fmt(-12 + 16 * u)}) scale(${fmt(s)})`);
+        z.setAttribute('opacity', fmt(a));
+      });
       const pop = 1 + surprised * 0.15 * Math.sin(t * 18);
       this.el.exclaim.setAttribute('opacity', fmt(surprised));
       this.el.exclaim.setAttribute('transform', scaleAround(EXCLAIM.x, EXCLAIM.y, pop, pop));
