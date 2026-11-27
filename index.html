@@ -15,9 +15,9 @@
         art/seal-head.png 頭（轉頭、點頭、側傾都只動這一層，臉上的疊圖層跟著一起動）
       程式只靠下面這些 id 找圖層，換圖時保留 id、依新圖量座標並同步修改 js/rig.js 開頭的常數：
         avatar / flipper-left / flipper-right / body / head
-        eye-left-open / eye-left-closed / eye-left-happy
-        eye-right-open / eye-right-closed / eye-right-happy
-        mouth-open / blush / zzz / exclaim
+        eye-left-open / eye-left-closed / eye-left-happy / eye-left-sad
+        eye-right-open / eye-right-closed / eye-right-happy / eye-right-sad
+        brows-sad / mouth-open / mouth-sad / tear / blush / zzz / exclaim
       眼睛的做法：eye-patches 先用毛色蓋住底圖畫好的眼睛，再用向量畫一對一樣的眼睛，才能眨眼、看方向、換笑眼。
       目前座標：眼睛中心 (401, 350) 與 (636, 350)，嘴巴上緣 (515, 452)，腮紅 (356, 418) 與 (678, 416)。
     -->
@@ -39,6 +39,9 @@
           <stop offset="1" stop-color="#fff" stop-opacity="0" />
         </linearGradient>
         <mask id="head-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect x="0" y="0" width="1024" height="1024" fill="url(#head-fade)" /></mask>
+        <!-- 難過的眼皮只遮眼睛本身（比向量眼睛大 3px 的橢圓），毛色楔形才不會在臉上留下一塊 -->
+        <clipPath id="clip-eye-left"><ellipse cx="401" cy="350" rx="40" ry="47" /></clipPath>
+        <clipPath id="clip-eye-right"><ellipse cx="636" cy="350" rx="40" ry="47" /></clipPath>
         <mask id="flipper-mask-left" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect x="0" y="0" width="500" height="1024" fill="url(#flipper-fade)" /></mask>
         <mask id="flipper-mask-right" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect x="524" y="0" width="500" height="1024" fill="url(#flipper-fade)" /></mask>
         <mask id="body-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
@@ -80,6 +83,11 @@
                 <ellipse cx="390" cy="332" rx="8" ry="13" transform="rotate(-15 390 332)" fill="#FFFFFF" />
                 <circle cx="413" cy="373" r="4" fill="#FFFFFF" opacity="0.85" />
               </g>
+              <!-- 難過：上眼皮從外側垂下來（毛色楔形蓋住眼睛上半，加一條眼皮線） -->
+              <g id="eye-left-sad" opacity="0">
+                <path d="M 350 290 H 452 V 326 L 350 356 Z" fill="#EDEAE8" clip-path="url(#clip-eye-left)" />
+                <path d="M 356 354 L 446 328" stroke="#2B2628" stroke-width="4" stroke-linecap="round" fill="none" />
+              </g>
               <path id="eye-left-closed" d="M 365 356 Q 401 374 437 356" stroke="#2B2628" stroke-width="6" stroke-linecap="round" fill="none" opacity="0" />
               <path id="eye-left-happy" d="M 364 364 Q 401 322 438 364" stroke="#1A1719" stroke-width="11" stroke-linecap="round" fill="none" opacity="0" />
             </g>
@@ -89,16 +97,36 @@
                 <ellipse cx="625" cy="332" rx="8" ry="13" transform="rotate(-15 625 332)" fill="#FFFFFF" />
                 <circle cx="648" cy="373" r="4" fill="#FFFFFF" opacity="0.85" />
               </g>
+              <g id="eye-right-sad" opacity="0">
+                <path d="M 585 290 H 687 V 356 L 585 326 Z" fill="#EDEAE8" clip-path="url(#clip-eye-right)" />
+                <path d="M 591 328 L 681 354" stroke="#2B2628" stroke-width="4" stroke-linecap="round" fill="none" />
+              </g>
               <path id="eye-right-closed" d="M 600 356 Q 636 374 672 356" stroke="#2B2628" stroke-width="6" stroke-linecap="round" fill="none" opacity="0" />
               <path id="eye-right-happy" d="M 599 364 Q 636 322 673 364" stroke="#1A1719" stroke-width="11" stroke-linecap="round" fill="none" opacity="0" />
             </g>
 
+            <!-- 難過的眉毛：內側上揚 -->
+            <g id="brows-sad" opacity="0" stroke="#2B2628" stroke-width="5" stroke-linecap="round" fill="none">
+              <path d="M 362 302 Q 402 286 442 284" />
+              <path d="M 676 302 Q 636 286 596 284" />
+            </g>
+
             <g id="mouth">
+              <!-- 難過：先用吻部的灰色蓋住底圖的微笑線，再畫往下彎的嘴 -->
+              <g id="mouth-sad" opacity="0">
+                <ellipse cx="515" cy="462" rx="52" ry="14" fill="#B4BDBE" filter="url(#patch-soft)" />
+                <path d="M 486 474 Q 515 456 544 474" stroke="#2B2628" stroke-width="5" stroke-linecap="round" fill="none" />
+              </g>
               <!-- 圓形的張嘴：上緣固定在吻部的微笑線 (515, 456)，張嘴量越大往下拉得越長 -->
               <g id="mouth-open" opacity="0" filter="url(#soft-1)">
                 <ellipse cx="515" cy="478" rx="25" ry="22" fill="#5A2F3A" stroke="#3A3032" stroke-width="3" />
                 <ellipse cx="515" cy="490" rx="14" ry="8" fill="#F0A0B0" />
               </g>
+            </g>
+
+            <!-- 難過的眼淚：左眼外側滑下來 -->
+            <g id="tear" opacity="0">
+              <path d="M 352 386 Q 343 400 352 408 Q 361 400 352 386 Z" fill="#9CC9F0" stroke="#5A8FBF" stroke-width="1.5" />
             </g>
           </g>
         </g>

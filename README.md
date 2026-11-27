@@ -24,6 +24,7 @@
 - 表情自動反應，不用按任何鍵：
   - 微笑 → 笑眼、腮紅加深、輕輕彈跳、前鰭拍動
   - 張大嘴 → 眼睛放大、圓嘴、頭往上彈、前鰭抬起、冒出驚嘆號
+  - 嘴角下垂或眉心上揚 → 難過：眼皮垂下、眉毛內側上揚、嘴角下彎、掉眼淚、頭微低、前鰭放下
   - 3 秒沒看到臉 → 閉眼、頭微微低下、zzz
   - 待機時會呼吸起伏、前鰭輕輕起伏
 - 背景一鍵切換：柔和 / 綠幕 / 藍幕 / 透明，給 OBS 用
@@ -60,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 |---|---|---|
 | 啟動 / 停止攝影機 | | 第一次會要求攝影機權限 |
 | 校正正面 | C | 取接下來約 1.2 秒的平均姿勢當成正面，同時量測睜眼基準值。啟動攝影機後第一次看到臉會自動校正一次，所以按下按鈕後請先看著鏡頭兩秒；換了坐姿再按 C 重校 |
-| 示範模式 | D | 不用攝影機，輪流演示平常 → 說話 → 開心 → 驚訝 → 睡覺 |
+| 示範模式 | D | 不用攝影機，輪流演示平常 → 說話 → 開心 → 驚訝 → 難過 → 睡覺 |
 | 鏡像 | M | 預設開啟，像照鏡子一樣。關掉會變成觀眾視角 |
 | 顯示攝影機畫面 | V | 右下角顯示攝影機縮圖，方便對位 |
 | 隱藏面板 | H | 直播時把控制面板藏起來 |
@@ -78,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 | `mode=tracker` | 追蹤頁：開攝影機追蹤，把參數送到本機伺服器 `/params` |
 | `mode=viewer` | 顯示頁：不開攝影機，從 `/params` 取參數畫海豹。給 OBS 用 |
 | `diag=1` | 診斷模式：每秒把追蹤數值寫一行到 `tools\serve.ps1` 的終端機，方便調整靈敏度。只送到本機伺服器 |
-| `pose=yaw:1,roll:6,state:sleep` | 固定成一個姿勢不動，換圖時用來檢查圖層對不對得準。可用 yaw、pitch、roll、blinkL、blinkR、jaw、smile、handL、handR、state |
+| `pose=yaw:1,roll:6,state:sleep` | 固定成一個姿勢不動，換圖時用來檢查圖層對不對得準。可用 yaw、pitch、roll、blinkL、blinkR、jaw、smile、sad、handL、handR、state |
 
 ## 接進 OBS、直播與 Teams
 
@@ -281,6 +282,8 @@ desktop/assets/             icon.png、tray.png
 | `eye-left-open` `eye-right-open` | 張開的眼睛 | 眨眼時垂直壓扁，開心時淡出，眼珠微移 |
 | `eye-left-closed` `eye-right-closed` | 閉眼線條 | 眼睛快閉上時淡入 |
 | `eye-left-happy` `eye-right-happy` | 笑眼 | 開心時淡入 |
+| `eye-left-sad` `eye-right-sad` | 垂下的眼皮（裁在眼睛範圍內） | 難過時淡入 |
+| `brows-sad` `mouth-sad` `tear` | 內側上揚的眉毛、蓋住微笑線的下彎嘴、眼淚 | 難過時淡入，眼淚會滑下來 |
 | `mouth-open` | 張開的嘴（含舌頭） | 依張嘴量從上緣往下拉開 |
 | `blush` | 加深用的腮紅 | 笑的時候淡入 |
 | `zzz` `exclaim` | 反應符號 | 睡覺 / 驚訝時出現 |
@@ -317,6 +320,7 @@ desktop/assets/             icon.png、tray.png
 `js/app.js` 最上面的 `TUNING` 物件集中了所有可調參數：
 
 - `blink` / `jaw` / `smile`：blendshape 分數對應到 0～1 的區間，覺得太敏感就把 `lo` 調高。`blink` 是相對於校正時量到的睜眼基準值
+- `frown` / `browInner`：難過的兩個來源（嘴角下垂 `mouthFrown`、眉心上揚 `browInnerUp`），取較大的那個；超過 0.5 且沒在笑就進入難過
 - `autoCalibrate` / `calibrationMs`：是否在啟動後自動校正、校正取樣多久
 - `yawGain` / `pitchGain`：轉頭幅度
 - `follow`：平滑速度，數字越大越跟手、越小越柔
@@ -352,7 +356,7 @@ desktop/            桌面浮動視窗（Electron），見上面「桌面浮動�
 1. `getUserMedia` 取得攝影機畫面
 2. MediaPipe Face Landmarker 在瀏覽器內（GPU 或 WASM）算出臉部特徵點與 blendshape
 3. 由鼻尖相對臉頰中點算 yaw、相對額頭到上唇區間算 pitch（不用下巴，張嘴才不會誤判成抬頭），由兩眼連線角度算 roll
-4. 從 blendshape 取 `eyeBlinkLeft/Right`、`jawOpen`、`mouthSmileLeft/Right`；
+4. 從 blendshape 取 `eyeBlinkLeft/Right`、`jawOpen`、`mouthSmileLeft/Right`、`mouthFrownLeft/Right`、`browInnerUp`；
    另外把畫面縮成 64 × 48，比較前後兩幀在臉左右兩側的平均亮度變化，當成左右手的動作量
 5. 指數平滑後交給 `SealRig`，用 SVG `transform` 與 `opacity` 畫出來
 6. 依 smile / jaw / 多久沒看到臉判斷狀態，驅動對應反應

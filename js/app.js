@@ -27,6 +27,9 @@
     blinkBaseDefault: 0.15, // 尚未校正前假設的睜眼基準值
     jaw: { lo: 0.08, hi: 0.5 },
     smile: { lo: 0.12, hi: 0.65 },
+    // 難過：嘴角下垂（mouthFrown）或眉心上揚（browInnerUp）其中一個夠明顯就算；兩者的分數平常都很低
+    frown: { lo: 0.06, hi: 0.3 },
+    browInner: { lo: 0.35, hi: 0.7 },
 
     // 頭部姿勢增益；pitchNeutral 是鼻尖在「額頭～上唇」區間裡的自然位置，校正後會再修正
     yawGain: 1.8,
@@ -76,8 +79,8 @@
     },
   };
 
-  const STATE_LABEL = { idle: '平常', talking: '說話', happy: '開心', surprised: '驚訝', sleep: '睡覺' };
-  const NEUTRAL = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, jaw: 0, smile: 0, handL: 0, handR: 0, present: false };
+  const STATE_LABEL = { idle: '平常', talking: '說話', happy: '開心', surprised: '驚訝', sad: '難過', sleep: '睡覺' };
+  const NEUTRAL = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, jaw: 0, smile: 0, sad: 0, handL: 0, handR: 0, present: false };
 
   let rig;
   try {
@@ -228,6 +231,8 @@
       blinkRight: bs.eyeBlinkRight || 0, // 本人的右眼
       jaw: bs.jawOpen || 0,
       smile: Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0),
+      frown: Math.max(bs.mouthFrownLeft || 0, bs.mouthFrownRight || 0),
+      browInner: bs.browInnerUp || 0,
     };
   }
 
@@ -281,6 +286,7 @@
       blinkR: remap(blinkScreenR, TUNING.blink),
       jaw: remap(raw.jaw, TUNING.jaw),
       smile: remap(raw.smile, TUNING.smile),
+      sad: Math.max(remap(raw.frown || 0, TUNING.frown), remap(raw.browInner || 0, TUNING.browInner)),
       // 畫面左側的動作是本人的右手；鏡像時對應到海豹畫面右邊的鰭
       handL: remap((mirror ? raw.motionRight : raw.motionLeft) || 0, TUNING.hand),
       handR: remap((mirror ? raw.motionLeft : raw.motionRight) || 0, TUNING.hand),
@@ -402,7 +408,7 @@
   // ---------- 示範模式：不用攝影機，用波形輪流演示各種反應 ----------
   function demoParams(now) {
     const t = now / 1000;
-    const phase = t % 16;
+    const phase = t % 19;
     const p = {
       yaw: Math.sin(t * 0.9) * 0.55,
       pitch: Math.sin(t * 0.6) * 0.25,
@@ -411,6 +417,7 @@
       blinkR: 0,
       jaw: 0,
       smile: 0,
+      sad: 0,
       handL: 0,
       handR: 0,
       present: true,
@@ -430,6 +437,8 @@
     } else if (phase < 13) {
       p.jaw = 0.9; // 驚訝
       p.blinkL = p.blinkR = 0;
+    } else if (phase < 16) {
+      p.sad = 1; // 難過
     } else {
       p.present = false; // 睡覺
       lastSeenAt = now - TUNING.sleepAfterMs - 1;
@@ -513,12 +522,13 @@
       current.blinkR = follow(current.blinkR, target.blinkR, f.blink, dt);
       current.jaw = follow(current.jaw, target.jaw, f.jaw, dt);
       current.smile = follow(current.smile, target.smile, f.smile, dt);
+      current.sad = follow(current.sad, target.sad, f.smile, dt);
       // 手部動作量：上升快、回落慢，揮手時才會是連續的擺動而不是閃爍
       const h = TUNING.hand;
       current.handL = follow(current.handL, target.handL, target.handL > current.handL ? h.attack : h.decay, dt);
       current.handR = follow(current.handR, target.handR, target.handR > current.handR ? h.attack : h.decay, dt);
     } else {
-      for (const k of ['yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'jaw', 'smile', 'handL', 'handR']) {
+      for (const k of ['yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'jaw', 'smile', 'sad', 'handL', 'handR']) {
         current[k] = follow(current[k], 0, TUNING.neutralReturn, dt);
       }
     }
@@ -559,6 +569,7 @@
       bR: n(current.blinkR),
       jaw: n(current.jaw),
       smile: n(current.smile),
+      sad: n(current.sad),
       hL: n(current.handL),
       hR: n(current.handR),
       present: current.present ? '1' : '0',
@@ -571,6 +582,8 @@
       q.set('rBlinkR', n(lastRaw.blinkRight));
       q.set('rJaw', n(lastRaw.jaw));
       q.set('rSmile', n(lastRaw.smile));
+      q.set('rFrown', n(lastRaw.frown));
+      q.set('rBrow', n(lastRaw.browInner));
       q.set('rMotL', (lastRaw.motionLeft || 0).toFixed(3));
       q.set('rMotR', (lastRaw.motionRight || 0).toFixed(3));
       q.set('fX0', n(lastRaw.faceX0));
@@ -609,6 +622,7 @@
           blinkR: d.blinkR || 0,
           jaw: d.jaw || 0,
           smile: d.smile || 0,
+          sad: d.sad || 0,
           handL: d.handL || 0,
           handR: d.handR || 0,
           present: !!d.present && fresh,
@@ -697,7 +711,7 @@
     toggleDemo();
   } else if (params.has('pose')) {
     // 檢查造型用：?pose=yaw:1,roll:8,state:sleep 固定成一個姿勢不動（換圖時拿來確認圖層對不對得準）
-    const q = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, jaw: 0, smile: 0, handL: 0, handR: 0, present: true };
+    const q = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, jaw: 0, smile: 0, sad: 0, handL: 0, handR: 0, present: true };
     let state = 'idle';
     for (const kv of params.get('pose').split(',')) {
       const [k, v] = kv.split(':');

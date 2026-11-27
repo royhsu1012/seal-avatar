@@ -19,6 +19,7 @@
  *   smile   0..1    笑容程度
  *   handL   0..1    畫面左側（本人）的手部動作量，對應左鰭；沒有時可省略
  *   handR   0..1    畫面右側的手部動作量，對應右鰭
+ *   sad     0..1    難過程度（嘴角下垂、眉心上揚）
  *   present boolean 目前是否偵測到臉
  *
  * 狀態 state（由 SealRig.classify 決定）：idle / talking / happy / surprised / sleep
@@ -65,13 +66,18 @@
         eyeRClosed: $('eye-right-closed'),
         eyeLHappy: $('eye-left-happy'),
         eyeRHappy: $('eye-right-happy'),
+        eyeLSad: $('eye-left-sad'),
+        eyeRSad: $('eye-right-sad'),
+        browsSad: $('brows-sad'),
         mouthOpen: $('mouth-open'),
+        mouthSad: $('mouth-sad'),
+        tear: $('tear'),
         blush: $('blush'),
         zzz: $('zzz'),
         exclaim: $('exclaim'),
       };
       this.t = 0;
-      this.fx = { happy: 0, surprised: 0, sleep: 0 }; // 平滑後的反應強度
+      this.fx = { happy: 0, surprised: 0, sleep: 0, sad: 0 }; // 平滑後的反應強度
       this.state = 'idle';
     }
 
@@ -80,6 +86,7 @@
       if (!p.present && absentMs >= sleepAfterMs) return 'sleep';
       if (p.smile > 0.5) return 'happy';
       if (p.jaw > 0.7 && p.smile < 0.3) return 'surprised';
+      if ((p.sad || 0) > 0.5 && p.smile < 0.3) return 'sad';
       if (p.jaw > 0.15) return 'talking';
       return 'idle';
     }
@@ -95,7 +102,8 @@
       this.fx.happy = lerp(this.fx.happy, state === 'happy' ? 1 : 0, k);
       this.fx.surprised = lerp(this.fx.surprised, state === 'surprised' ? 1 : 0, k);
       this.fx.sleep = lerp(this.fx.sleep, state === 'sleep' ? 1 : 0, k * 0.5);
-      const { happy, surprised, sleep } = this.fx;
+      this.fx.sad = lerp(this.fx.sad, state === 'sad' ? 1 : 0, k);
+      const { happy, surprised, sleep, sad } = this.fx;
 
       // 睡著時頭回到正位、微微低下；身體永遠不動
       const yaw = clamp(p.yaw, -1, 1) * (1 - sleep);
@@ -109,13 +117,13 @@
 
       // 頭：只動頭這一層。轉頭 = 左右平移，點頭 = 上下平移，側傾 = 繞脖子旋轉
       const hx = yaw * HEAD_MOVE.x;
-      const hy = pitch * HEAD_MOVE.y - surprised * 10; // 驚訝時頭往上彈一下
+      const hy = pitch * HEAD_MOVE.y - surprised * 10 + sad * 8; // 驚訝時頭往上彈一下，難過時微微低下
       this.el.head.setAttribute('transform', `translate(${fmt(hx)} ${fmt(hy)}) rotate(${fmt(roll)} ${NECK.x} ${NECK.y})`);
 
       // 前鰭：平常輕輕起伏（0～1.5 度）、開心時拍動（最多再加 6 度）、驚訝時抬起 4 度、睡著時放下；
       // 本人哪隻手在動（p.handL / p.handR，0..1），那一側的鰭就跟著晃（最多再抬 14 度並以 2 Hz 抖動）。
       // 角度一律 ≥ 0（左鰭順時針、右鰭逆時針 = 往外抬，不往肚子裡壓），兩邊相位稍微錯開才不會像機器
-      const awake = 1 - sleep * 0.7;
+      const awake = (1 - sleep * 0.7) * (1 - sad * 0.8); // 睡著、難過時鰭放下
       const flap = happy * 3 * (1 + Math.sin((t * Math.PI * 2) / 0.45));
       const wiggle = 7 + 7 * Math.sin((t * Math.PI * 2) / 0.5);
       const handL = clamp(p.handL || 0, 0, 1);
@@ -141,17 +149,26 @@
       this.el.eyeRClosed.setAttribute('opacity', fmt(smoothstep(0.55, 0.95, blinkR) * (1 - happyEyes)));
       this.el.eyeLHappy.setAttribute('opacity', fmt(happyEyes));
       this.el.eyeRHappy.setAttribute('opacity', fmt(happyEyes));
+      // 難過：眼皮從外側垂下、眉毛內側上揚、一滴眼淚慢慢滑下來（滑到底淡出後再從頭開始）
+      const sadEyes = sad * (1 - happyEyes) * (1 - sleep);
+      this.el.eyeLSad.setAttribute('opacity', fmt(sadEyes * (1 - blinkL)));
+      this.el.eyeRSad.setAttribute('opacity', fmt(sadEyes * (1 - blinkR)));
+      this.el.browsSad.setAttribute('opacity', fmt(sadEyes));
+      const drip = (t % 2.2) / 2.2;
+      this.el.tear.setAttribute('opacity', fmt(sadEyes * (drip < 0.75 ? 1 : (1 - drip) / 0.25)));
+      this.el.tear.setAttribute('transform', `translate(0 ${fmt(drip * 30)})`);
 
       // 嘴巴：張嘴量控制嘴型大小，閉嘴時完全隱藏（露出底圖的微笑）
       const jaw = clamp(p.jaw * (1 - sleep), 0, 1);
       const openAmt = smoothstep(0.05, 0.3, jaw);
       this.el.mouthOpen.setAttribute('opacity', fmt(openAmt));
+      this.el.mouthSad.setAttribute('opacity', fmt(sad * (1 - openAmt) * (1 - sleep))); // 張嘴時讓位給張嘴嘴型
       const mw = lerp(0.7, 1.15, jaw) * (1 - surprised * 0.15);
       const mh = Math.max(0.05, jaw) * (1 + surprised * 0.35);
       this.el.mouthOpen.setAttribute('transform', scaleAround(MOUTH_TOP.x, MOUTH_TOP.y, mw, mh));
 
       // 腮紅：底圖已有淡淡的，笑的時候再疊一層
-      this.el.blush.setAttribute('opacity', fmt(0.7 * Math.max(p.smile, happy)));
+      this.el.blush.setAttribute('opacity', fmt(0.7 * Math.max(p.smile, happy) * (1 - sad)));
 
       // 反應符號：睡著的 zzz 會漂浮，驚訝的 ! 會跳動
       const zzzFloat = Math.sin((t * Math.PI * 2) / 2.2) * 8;
