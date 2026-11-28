@@ -44,9 +44,15 @@
 
 ## 快速開始
 
+### 先拿到檔案
+
+不用 git：到 <https://github.com/royhsu1012/seal-avatar> 按 **Code → Download ZIP**，解壓到任何資料夾就好，
+裡面就是完整可用的網頁版（含 OBS 場景檔）。有 git 的話 `git clone https://github.com/royhsu1012/seal-avatar.git`。
+
 ### 方法一：本機伺服器（建議）
 
-雙擊 `start-server.bat`。它用 Windows 內建的 PowerShell 跑一個小伺服器，不需要安裝任何東西。
+雙擊 `start-server.bat`。它用 Windows 內建的 PowerShell 跑一個小伺服器，不需要安裝任何東西；
+會出現一個黑色視窗，使用期間讓它開著。
 想用指令的話：
 
 ```powershell
@@ -166,10 +172,13 @@ Chrome / Edge 的追蹤頁 (?mode=tracker) ──攝影機追蹤──▶ 本機
 
 ### 安裝與啟動
 
-只是要用的話不需要 Node：直接執行打包好的安裝版 `SealVTuber-<版本>-Setup.exe`（見下方「打包成安裝版與可攜版 exe」），
-裝好後從開始功能表或桌面捷徑「海豹 VTuber」啟動即可。
+GitHub 上只有原始碼，**沒有附打包好的 exe**（單檔超過 100 MB，放不進 git）。要用桌面版有兩條路：
 
-自己跑原始碼或打包時才需要 [Node.js](https://nodejs.org/) LTS：
+- 自己打包一次（見下方「打包成安裝版與可攜版 exe」）。產出的 `SealVTuber-<版本>-Setup.exe` 可以複製到任何 Windows 10/11 電腦安裝，
+  那些電腦不需要 Node；裝好後從開始功能表或桌面捷徑「海豹 VTuber」啟動
+- 或是直接用 `npm start` 跑原始碼（關掉終端機海豹也會跟著關）
+
+兩種都要先在打包或執行的那台電腦裝 [Node.js](https://nodejs.org/) LTS：
 
 ```powershell
 winget install OpenJS.NodeJS.LTS
